@@ -1,0 +1,16 @@
+[Unit]
+Description=Student App (Spring Boot)
+After=network.target
+
+[Service]
+User=ec2-user
+WorkingDirectory=/home/ec2-user/lab01_project_java
+# File .env dang KEY=VALUE, khong co comment cung dong
+EnvironmentFile=/home/ec2-user/lab01_project_java/.env
+ExecStart=/usr/bin/java -jar /home/ec2-user/lab01_project_java/target/student-app.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

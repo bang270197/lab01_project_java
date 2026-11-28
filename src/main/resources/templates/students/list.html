@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Danh sách sinh viên</title>
+    <link rel="stylesheet" th:href="@{/style.css}">
+</head>
+<body>
+<div class="container">
+    <h1>Danh sách sinh viên</h1>
+
+    <div class="alert ok" th:if="${message}" th:text="${message}"></div>
+    <div class="alert err" th:if="${error}" th:text="${error}"></div>
+
+    <a class="btn primary" th:href="@{/students/new}">+ Thêm sinh viên</a>
+
+    <table>
+        <thead>
+        <tr><th>ID</th><th>Tên</th><th>Email</th><th>Ngành</th><th>Thao tác</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="s : ${students}">
+            <td th:text="${s.id}"></td>
+            <td th:text="${s.name}"></td>
+            <td th:text="${s.email}"></td>
+            <td th:text="${s.major}"></td>
+            <td class="actions">
+                <a class="btn" th:href="@{/students/{id}/edit(id=${s.id})}">Sửa</a>
+                <form th:action="@{/students/{id}/delete(id=${s.id})}" method="post"
+                      onsubmit="return confirm('Xoá sinh viên này?');">
+                    <button class="btn danger" type="submit">Xoá</button>
+                </form>
+            </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(students)}"><td colspan="5" class="empty">Chưa có dữ liệu</td></tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>
