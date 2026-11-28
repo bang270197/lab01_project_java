@@ -9,11 +9,11 @@ set -e
 exec > >(tee -a /var/log/userdata-app.log) 2>&1
 
 # ----------- BIEN CAN SUA -----------
-DB_HOST="<private-ip-db-server>"
+DB_HOST="10.0.5.245"
 DB_PORT="5432"
-DB_NAME="<ten-database>"
-DB_USER="<ten-user>"
-DB_PASSWORD="<mat-khau>"
+DB_NAME="demo"
+DB_USER="dbadmin"
+DB_PASSWORD="demoPassword"
 SERVER_PORT="8080"
 # ------------------------------------
 
