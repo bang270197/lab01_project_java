@@ -15,7 +15,8 @@ scripts/
   setup-server.sh                # cài Java 17 + Maven + Git
   start.sh / stop.sh             # build + chạy / dừng app (nền)
   student-app.service            # (tuỳ chọn) systemd unit
-  userdata.sh                    # EC2 User Data: tự cài + chạy toàn bộ lần boot đầu
+  userdata-db.sh                 # EC2 User Data cho db-server (PostgreSQL)
+  userdata-app.sh                # EC2 User Data cho app-server (Spring Boot)
 src/main/java/com/lab/app/       # controller, model, repository
 src/main/resources/
   application.properties         # đọc cấu hình DB từ env
@@ -222,27 +223,46 @@ git push -u origin main
 | `Port 8080 already in use` | Đang chạy 2 bản (start.sh + systemd). Dừng bớt hoặc đổi `SERVER_PORT` |
 | `release version 17 not supported` | Sai phiên bản Java. Kiểm tra `java -version` phải là 17+ |
 
-## 11. Tự động hoá toàn bộ bằng EC2 User Data
+## 11. Tự động hoá bằng EC2 User Data (cả 2 máy)
 
-Thay cho các bước 5.1 → 5.6, dùng `scripts/userdata.sh` để EC2 **tự cài + clone + tạo `.env` + build + chạy** ngay lần boot đầu tiên.
+Thay cho việc gõ tay các bước 4 và 5, dùng 2 script, mỗi script dán vào ô **User data** của 1 EC2:
 
-1. Mở `scripts/userdata.sh`, **chỉ sửa phần CẤU HÌNH ở đầu file**: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (và `REPO_URL` nếu repo khác). Sửa trên máy bạn / trực tiếp trong ô User data, **không commit giá trị thật lên Git**.
-2. AWS Console → *Launch instance* (Amazon Linux 2023 hoặc Ubuntu) → *Advanced details* → ô **User data** → dán toàn bộ nội dung file.
-   Hoặc CLI: `aws ec2 run-instances ... --user-data file://scripts/userdata.sh`
-3. Gắn Security Group cho phép 22 và 8080 (xem mục 3); db-server-sg phải cho phép 5432 từ app-server.
-4. Đợi vài phút (cài + build Maven), rồi vào `http://<APP_SERVER_PUBLIC_IP>:8080`.
+| Script | Dán vào EC2 | Tự làm gì |
+|--------|-------------|-----------|
+| `scripts/userdata-db.sh` | **db-server** | Cài PostgreSQL, bật remote (`listen_addresses`, `pg_hba.conf`), tạo user + database, start service |
+| `scripts/userdata-app.sh` | **app-server** | Cài Java 17/Maven/Git, clone repo, tạo `.env`, build, tạo service systemd, chờ DB rồi chạy app |
 
-Theo dõi / kiểm tra:
+### Các bước
+
+1. **Tạo Security Group** (mục 3): app-sg mở 22, 8080; db-sg mở 5432 từ app-sg.
+2. **Launch db-server trước**: mở `scripts/userdata-db.sh`, sửa phần CẤU HÌNH ở đầu file:
+   `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ALLOWED_CIDR` (CIDR của VPC/subnet app-server, vd `10.0.0.0/16`).
+   Dán toàn bộ vào *Advanced details → User data*. Launch xong, ghi lại **Private IP** của db-server.
+3. **Launch app-server**: mở `scripts/userdata-app.sh`, sửa phần CẤU HÌNH:
+   `DB_HOST` (private IP db-server), `DB_NAME`, `DB_USER`, `DB_PASSWORD` (**trùng** với script DB), `REPO_URL`.
+   Dán vào User data rồi Launch.
+4. Đợi vài phút rồi vào `http://<APP_SERVER_PUBLIC_IP>:8080`.
+
+> Sửa các biến ngay trong ô User data của Console (hoặc file local), **đừng commit giá trị thật lên Git**.
+> Script app-server sẽ tự chờ tối đa ~10 phút cho DB sẵn sàng nên launch 2 máy gần nhau cũng được.
+
+### Theo dõi / kiểm tra
 
 ```bash
-sudo tail -f /var/log/userdata-app.log     # log của userdata (cài đặt, build)
-sudo cloud-init status --long              # status: done khi xong
+# Trên db-server
+sudo tail -f /var/log/userdata-db.log
+sudo systemctl status postgresql
+sudo -u postgres psql -c '\l'
+
+# Trên app-server
+sudo tail -f /var/log/userdata-app.log     # log cài đặt + build
+sudo cloud-init status --long              # "done" là xong
 sudo journalctl -u student-app -f          # log ứng dụng
 sudo systemctl status student-app
 ```
 
-Lưu ý:
-- User data chỉ chạy **lần boot đầu**. Muốn chạy lại phải tạo instance mới (hoặc chạy tay `sudo bash userdata.sh`).
-- Service có `Restart=always` nên nếu DB chưa sẵn sàng lúc app khởi động, app tự thử lại sau 10s.
-- Nội dung User data người có quyền `ec2:DescribeInstanceAttribute` xem được, và được lưu trong `/var/lib/cloud/`. Với lab thì chấp nhận được; môi trường thật nên lấy mật khẩu từ **SSM Parameter Store / Secrets Manager**.
-- Instance có RAM < 2GB (t2/t3.micro) sẽ tự thêm swap 1GB để Maven không bị hết bộ nhớ.
+### Lưu ý
+- User data chỉ chạy **lần boot đầu**. Chạy lại: `sudo bash` với nội dung script (script đã viết idempotent), hoặc tạo instance mới.
+- Hỗ trợ Amazon Linux 2023 và Ubuntu (script tự nhận diện OS).
+- Nội dung User data có thể bị xem qua `ec2:DescribeInstanceAttribute` và lưu trong `/var/lib/cloud/`. Với lab thì chấp nhận; môi trường thật nên lấy mật khẩu từ **SSM Parameter Store / Secrets Manager**.
+- Instance RAM < 2GB (t2/t3.micro) sẽ được tự thêm swap 1GB để Maven không hết bộ nhớ.

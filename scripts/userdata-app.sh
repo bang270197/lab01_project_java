@@ -1,11 +1,12 @@
 #!/bin/bash
 # ============================================================
-# EC2 User Data - chay tu dong 1 lan khi EC2 start lan dau (voi quyen root)
+# EC2 User Data cho APP-SERVER (Spring Boot) - chay 1 lan luc boot dau, quyen root
 # Tu dong: cai Java 17/Maven/Git -> clone repo -> tao .env -> build -> chay bang systemd
 # Ho tro: Amazon Linux 2023 (user ec2-user) va Ubuntu (user ubuntu)
 #
 # CACH DUNG: copy toan bo file nay vao o "User data" luc launch EC2,
-#            SUA 5 BIEN trong phan CAU HINH ben duoi (KHONG commit gia tri that len Git).
+#            SUA CAC BIEN trong phan CAU HINH ben duoi (KHONG commit gia tri that len Git).
+#            DB_NAME / DB_USER / DB_PASSWORD phai TRUNG voi userdata-db.sh. Nen launch EC2 DB truoc.
 # Xem log chay userdata:  sudo tail -f /var/log/userdata-app.log
 # ============================================================
 
@@ -89,6 +90,12 @@ RestartSec=10
 [Install]
 WantedBy=multi-user.target
 EOF
+
+# --- Doi DB san sang toi da ~10 phut (neu EC2 DB dang khoi dong cung luc) ---
+for i in $(seq 1 60); do
+  (exec 3<>"/dev/tcp/${DB_HOST}/${DB_PORT}") 2>/dev/null && { echo "DB san sang"; break; }
+  echo "Doi DB ${DB_HOST}:${DB_PORT} ... (${i}/60)"; sleep 10
+done
 
 systemctl daemon-reload
 systemctl enable --now student-app
