@@ -29,7 +29,7 @@ src/main/resources/
 | `DB_USER` | ✅ | – | User PostgreSQL |
 | `DB_PASSWORD` | ✅ | – | Mật khẩu |
 | `DB_PORT` | | `5432` | Port PostgreSQL |
-| `DB_NAME` | | `studentdb` | Tên database |
+| `DB_NAME` | ✅ | – | Tên database |
 | `SERVER_PORT` | | `8080` | Port web |
 | `LOG_LEVEL` | | `INFO` | Mức log của app |
 
@@ -46,8 +46,8 @@ src/main/resources/
 
 ```bash
 sudo -u postgres psql <<'SQL'
-CREATE USER appuser WITH PASSWORD 'ChangeMe123';
-CREATE DATABASE studentdb OWNER appuser;
+CREATE USER <db_user> WITH PASSWORD '<db_password>';
+CREATE DATABASE <db_name> OWNER <db_user>;
 SQL
 ```
 
@@ -60,8 +60,8 @@ sudo -u postgres psql -c "SHOW config_file;" -c "SHOW hba_file;"
 # 1) postgresql.conf  ->  listen_addresses = '*'
 sudo sed -i "s/^#\?listen_addresses.*/listen_addresses = '*'/" /var/lib/pgsql/data/postgresql.conf
 
-# 2) pg_hba.conf  ->  cho phép app-server (thay 10.0.1.0/24 bằng subnet/IP app-server)
-echo "host  studentdb  appuser  10.0.1.0/24  scram-sha-256" | sudo tee -a /var/lib/pgsql/data/pg_hba.conf
+# 2) pg_hba.conf  ->  cho phép app-server (thay <app_subnet_cidr> bằng subnet/IP app-server, vd x.x.x.0/24)
+echo "host  <db_name>  <db_user>  <app_subnet_cidr>  scram-sha-256" | sudo tee -a /var/lib/pgsql/data/pg_hba.conf
 
 sudo systemctl restart postgresql
 ```
@@ -93,7 +93,7 @@ Hoặc dùng script có sẵn sau khi clone: `bash scripts/setup-server.sh`.
 
 ```bash
 nc -zv <DB_PRIVATE_IP> 5432            # phải báo "succeeded"
-# hoặc: sudo dnf install -y postgresql15 && psql -h <DB_PRIVATE_IP> -U appuser -d studentdb
+# hoặc: sudo dnf install -y postgresql15 && psql -h <DB_PRIVATE_IP> -U <db_user> -d <db_name>
 ```
 
 ### 5.3 Clone code từ GitHub
@@ -109,7 +109,7 @@ cd lab01_project_java
 
 ```bash
 cp .env.example .env
-nano .env          # sửa DB_HOST (private IP db-server), DB_USER, DB_PASSWORD...
+nano .env          # điền DB_HOST (private IP db-server), DB_NAME, DB_USER, DB_PASSWORD thật. File .env chỉ tồn tại trên server, không lên Git
 chmod 600 .env     # chỉ owner đọc được
 ```
 
@@ -133,7 +133,7 @@ java -jar target/student-app.jar
 Hoặc truyền biến trực tiếp:
 
 ```bash
-DB_HOST=10.0.1.20 DB_USER=appuser DB_PASSWORD=ChangeMe123 java -jar target/student-app.jar
+DB_HOST=<ip> DB_NAME=<db> DB_USER=<user> DB_PASSWORD=<pass> java -jar target/student-app.jar
 ```
 
 ### 5.6 (Khuyến nghị) Chạy bằng systemd – tự khởi động lại khi reboot
@@ -183,7 +183,7 @@ Mở: **`http://<APP_SERVER_PUBLIC_IP>:8080`** → tự chuyển tới `/student
 Kiểm tra dữ liệu thực sự nằm trong DB (trên db-server):
 
 ```bash
-sudo -u postgres psql -d studentdb -c "SELECT * FROM students;"
+sudo -u postgres psql -d <db_name> -c "SELECT * FROM students;"
 ```
 
 ## 8. Cập nhật code khi có thay đổi
@@ -215,7 +215,7 @@ git push -u origin main
 |-----|--------------------------|
 | `Could not resolve placeholder 'DB_HOST'` | Chưa nạp biến môi trường. Dùng `source .env` hoặc `start.sh`/systemd |
 | `Connection refused` / `timed out` tới DB | SG db-server chưa mở 5432 cho app-server; `listen_addresses` chưa là `*`; dùng nhầm IP (phải là **private IP**) |
-| `no pg_hba.conf entry for host` | Thiếu dòng `host studentdb appuser <cidr> scram-sha-256` trong `pg_hba.conf`, quên restart postgresql |
+| `no pg_hba.conf entry for host` | Thiếu dòng `host <db_name> <db_user> <cidr> scram-sha-256` trong `pg_hba.conf`, quên restart postgresql |
 | `password authentication failed` | Sai `DB_USER`/`DB_PASSWORD` |
 | Browser không vào được | SG app-server chưa mở 8080; app chưa chạy (`ss -tlnp \| grep 8080`) |
 | `Port 8080 already in use` | Đang chạy 2 bản (start.sh + systemd). Dừng bớt hoặc đổi `SERVER_PORT` |
