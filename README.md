@@ -263,6 +263,6 @@ sudo systemctl status student-app
 
 ### Lưu ý
 - User data chỉ chạy **lần boot đầu**. Chạy lại: `sudo bash` với nội dung script (script đã viết idempotent), hoặc tạo instance mới.
-- Hỗ trợ Amazon Linux 2023 và Ubuntu (script tự nhận diện OS).
+- Script viết cho **Amazon Linux 2023** (user `ec2-user`), chạy tuần tự từng bước, dễ đọc và dễ sửa.
 - Nội dung User data có thể bị xem qua `ec2:DescribeInstanceAttribute` và lưu trong `/var/lib/cloud/`. Với lab thì chấp nhận; môi trường thật nên lấy mật khẩu từ **SSM Parameter Store / Secrets Manager**.
 - Instance RAM < 2GB (t2/t3.micro) sẽ được tự thêm swap 1GB để Maven không hết bộ nhớ.
