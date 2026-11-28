@@ -15,6 +15,7 @@ scripts/
   setup-server.sh                # cài Java 17 + Maven + Git
   start.sh / stop.sh             # build + chạy / dừng app (nền)
   student-app.service            # (tuỳ chọn) systemd unit
+  userdata.sh                    # EC2 User Data: tự cài + chạy toàn bộ lần boot đầu
 src/main/java/com/lab/app/       # controller, model, repository
 src/main/resources/
   application.properties         # đọc cấu hình DB từ env
@@ -220,3 +221,28 @@ git push -u origin main
 | Browser không vào được | SG app-server chưa mở 8080; app chưa chạy (`ss -tlnp \| grep 8080`) |
 | `Port 8080 already in use` | Đang chạy 2 bản (start.sh + systemd). Dừng bớt hoặc đổi `SERVER_PORT` |
 | `release version 17 not supported` | Sai phiên bản Java. Kiểm tra `java -version` phải là 17+ |
+
+## 11. Tự động hoá toàn bộ bằng EC2 User Data
+
+Thay cho các bước 5.1 → 5.6, dùng `scripts/userdata.sh` để EC2 **tự cài + clone + tạo `.env` + build + chạy** ngay lần boot đầu tiên.
+
+1. Mở `scripts/userdata.sh`, **chỉ sửa phần CẤU HÌNH ở đầu file**: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (và `REPO_URL` nếu repo khác). Sửa trên máy bạn / trực tiếp trong ô User data, **không commit giá trị thật lên Git**.
+2. AWS Console → *Launch instance* (Amazon Linux 2023 hoặc Ubuntu) → *Advanced details* → ô **User data** → dán toàn bộ nội dung file.
+   Hoặc CLI: `aws ec2 run-instances ... --user-data file://scripts/userdata.sh`
+3. Gắn Security Group cho phép 22 và 8080 (xem mục 3); db-server-sg phải cho phép 5432 từ app-server.
+4. Đợi vài phút (cài + build Maven), rồi vào `http://<APP_SERVER_PUBLIC_IP>:8080`.
+
+Theo dõi / kiểm tra:
+
+```bash
+sudo tail -f /var/log/userdata-app.log     # log của userdata (cài đặt, build)
+sudo cloud-init status --long              # status: done khi xong
+sudo journalctl -u student-app -f          # log ứng dụng
+sudo systemctl status student-app
+```
+
+Lưu ý:
+- User data chỉ chạy **lần boot đầu**. Muốn chạy lại phải tạo instance mới (hoặc chạy tay `sudo bash userdata.sh`).
+- Service có `Restart=always` nên nếu DB chưa sẵn sàng lúc app khởi động, app tự thử lại sau 10s.
+- Nội dung User data người có quyền `ec2:DescribeInstanceAttribute` xem được, và được lưu trong `/var/lib/cloud/`. Với lab thì chấp nhận được; môi trường thật nên lấy mật khẩu từ **SSM Parameter Store / Secrets Manager**.
+- Instance có RAM < 2GB (t2/t3.micro) sẽ tự thêm swap 1GB để Maven không bị hết bộ nhớ.
